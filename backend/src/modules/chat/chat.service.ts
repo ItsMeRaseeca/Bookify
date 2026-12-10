@@ -373,9 +373,10 @@ export async function processMessage(
   const systemPrompt = await buildSystemPrompt(userId);
 
   // Create agent with dynamic instructions
+  const groqModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
   const bookingAgent = new Agent({
     name: 'Bookify Assistant',
-    model: aisdk(groq('meta-llama/llama-4-scout-17b-16e-instruct')),
+    model: aisdk(groq(groqModel)),
     instructions: systemPrompt,
     tools: [bookSlot],
   });
