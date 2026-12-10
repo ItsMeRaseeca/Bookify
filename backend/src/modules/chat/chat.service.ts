@@ -358,6 +358,54 @@ If no slots are available for a requested date, suggest alternative dates from t
 // Store conversation histories in memory (session-based)
 const conversationHistories = new Map<string, Array<{ role: 'user' | 'assistant'; content: string }>>();
 
+const PREFERRED_GROQ_MODELS = [
+  'openai/gpt-oss-120b',
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3-32b',
+];
+
+let cachedModels: { list: string[]; fetchedAt: number } | null = null;
+let cachedWorkingModel: string | null = null;
+
+async function getGroqCandidateModels(): Promise<string[]> {
+  if (process.env.GROQ_MODEL) {
+    return [process.env.GROQ_MODEL];
+  }
+  if (cachedWorkingModel) {
+    return [cachedWorkingModel];
+  }
+
+  const now = Date.now();
+  if (!cachedModels || now - cachedModels.fetchedAt > 10 * 60 * 1000) {
+    try {
+      const apiKey = process.env.GROQ_API_KEY;
+      if (apiKey) {
+        const res = await fetch('https://api.groq.com/openai/v1/models', {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { data?: Array<{ id: string }> };
+          const allIds = (json.data || [])
+            .map((m) => m.id)
+            .filter((id) => !/whisper|guard|tts|orpheus|safety/i.test(id));
+          console.log('[Chat] Available Groq models:', allIds);
+          const ordered = [
+            ...PREFERRED_GROQ_MODELS.filter((id) => allIds.includes(id)),
+            ...allIds.filter((id) => !PREFERRED_GROQ_MODELS.includes(id)),
+          ];
+          cachedModels = { list: ordered.length > 0 ? ordered : PREFERRED_GROQ_MODELS, fetchedAt: now };
+        }
+      }
+    } catch (err) {
+      console.warn('[Chat] Failed to fetch Groq model list:', err);
+    }
+  }
+
+  return cachedModels?.list || PREFERRED_GROQ_MODELS;
+}
+
 /**
  * Process a chat message and return the assistant's response
  */
@@ -371,15 +419,6 @@ export async function processMessage(
 
   // Build dynamic system prompt with fresh data
   const systemPrompt = await buildSystemPrompt(userId);
-
-  // Create agent with dynamic instructions
-  const groqModel = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
-  const bookingAgent = new Agent({
-    name: 'Bookify Assistant',
-    model: aisdk(groq(groqModel)),
-    instructions: systemPrompt,
-    tools: [bookSlot],
-  });
 
   // Get or create conversation history
   if (!conversationHistories.has(sessionId)) {
@@ -397,21 +436,40 @@ export async function processMessage(
     .join('\n');
 
   try {
-    // Run the agent
-    const result = await run(bookingAgent, conversationContext);
+    const candidates = await getGroqCandidateModels();
+    let lastError: unknown;
 
-    // Extract the final response
-    const response = result.finalOutput || "I'm sorry, I couldn't process that. Could you please try again?";
+    for (const modelId of candidates.slice(0, 4)) {
+      try {
+        const bookingAgent = new Agent({
+          name: 'Bookify Assistant',
+          model: aisdk(groq(modelId)),
+          instructions: systemPrompt,
+          tools: [bookSlot],
+        });
 
-    // Add assistant response to history
-    history.push({ role: 'assistant', content: response });
+        const result = await run(bookingAgent, conversationContext);
+        cachedWorkingModel = modelId;
 
-    // Keep history manageable (last 20 messages)
-    if (history.length > 20) {
-      history.splice(0, history.length - 20);
+        const response = result.finalOutput || "I'm sorry, I couldn't process that. Could you please try again?";
+        history.push({ role: 'assistant', content: response });
+
+        if (history.length > 20) {
+          history.splice(0, history.length - 20);
+        }
+
+        return response;
+      } catch (err: any) {
+        lastError = err;
+        cachedWorkingModel = null;
+        const msg = String(err?.message || '');
+        const isModelIssue = err?.statusCode === 404 || /model_not_found|does not exist|not supported|tool/i.test(msg);
+        console.warn(`[Chat] Model ${modelId} failed:`, msg);
+        if (!isModelIssue) throw err;
+      }
     }
 
-    return response;
+    throw lastError;
   } catch (error) {
     console.error('Chat agent error:', error);
     return "I'm having trouble processing your request right now. Please try again in a moment.";
