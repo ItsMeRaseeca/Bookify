@@ -90,13 +90,8 @@ export async function signup(data: SignupInput) {
     console.log(`📧 OTP email sent to ${user.email}`);
   } catch (error: any) {
     console.error(`❌ Failed to send OTP email to ${user.email}:`, error.message);
-    console.error('   Error details:', {
-      code: error.code,
-      command: error.command,
-      response: error.response,
-    });
-    // Don't throw - allow user to resend OTP later
-    // The OTP is still saved in database
+    console.log(`📧 [Email Fallback] Verification OTP for ${user.email}: ${otp}`);
+    // Don't throw - allow user to verify using fallback log or resend later
   }
 
   return {
@@ -227,13 +222,8 @@ export async function resendOtp(email: string) {
     console.log(`📧 OTP resend email sent to ${user.email}`);
   } catch (error: any) {
     console.error(`❌ Failed to resend OTP email to ${user.email}:`, error.message);
-    console.error('   Error details:', {
-      code: error.code,
-      command: error.command,
-      response: error.response,
-    });
+    console.log(`📧 [Email Fallback] Resend OTP for ${user.email}: ${otp}`);
     // Don't throw - allow user to try again
-    // The OTP is still saved in database
   }
 
   return {
@@ -374,13 +364,8 @@ export async function forgotPassword(data: ForgotPasswordInput) {
     console.log(`📧 Password reset email sent to ${user.email}`);
   } catch (error: any) {
     console.error(`❌ Failed to send password reset email to ${user.email}:`, error.message);
-    console.error('   Error details:', {
-      code: error.code,
-      command: error.command,
-      response: error.response,
-    });
+    console.log(`🔒 [Email Fallback] Password Reset OTP for ${user.email}: ${otp}`);
     // Don't throw - allow user to try again
-    // The OTP is still saved in database
   }
 
   return {

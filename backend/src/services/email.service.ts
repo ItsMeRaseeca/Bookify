@@ -8,25 +8,75 @@
 import nodemailer from 'nodemailer';
 import { config } from '../config/index.js';
 
-// Create transporter with Gmail SMTP
+const RESEND_API_KEY = process.env.RESEND_API_KEY?.trim();
+const HAS_RESEND = Boolean(RESEND_API_KEY && RESEND_API_KEY.toLowerCase() !== 'none');
+
+// Create transporter with Gmail SMTP (short timeouts so blocked SMTP fails fast)
 const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
   port: 465,
   secure: true, // Use SSL
+  connectionTimeout: 5000,
+  greetingTimeout: 5000,
+  socketTimeout: 5000,
   auth: {
     user: config.SMTP_EMAIL,
     pass: config.SMTP_APP_PASSWORD,
   },
 });
 
-// Verify transporter connection on startup
-transporter.verify((error) => {
-  if (error) {
-    console.error('❌ Email transporter verification failed:', error.message);
-  } else {
-    console.log('✅ Email transporter ready');
+// Verify transporter connection on startup only when Resend is not configured
+if (HAS_RESEND) {
+  console.log('✅ Email configured via Resend HTTPS API');
+} else {
+  transporter.verify((error) => {
+    if (error) {
+      console.error('❌ Email transporter verification failed:', error.message);
+      console.warn('ℹ️ Outbound SMTP may be blocked by your host. Set RESEND_API_KEY for HTTPS email delivery, or check logs for fallback OTPs.');
+    } else {
+      console.log('✅ Email transporter ready');
+    }
+  });
+}
+
+async function deliverEmail(params: {
+  to: string;
+  subject: string;
+  text?: string;
+  html: string;
+}): Promise<void> {
+  if (HAS_RESEND) {
+    const from = process.env.RESEND_FROM_EMAIL || 'Bookify <onboarding@resend.dev>';
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [params.to],
+        subject: params.subject,
+        html: params.html,
+        ...(params.text ? { text: params.text } : {}),
+      }),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Resend API error (${res.status}): ${body}`);
+    }
+    return;
   }
-});
+
+  await transporter.sendMail({
+    from: `"Service Booking Platform" <${config.SMTP_EMAIL}>`,
+    to: params.to,
+    subject: params.subject,
+    ...(params.text ? { text: params.text } : {}),
+    html: params.html,
+  });
+}
 
 interface OtpEmailParams {
   to: string;
@@ -104,20 +154,14 @@ Service Booking Platform Team
   `;
 
   try {
-    const info = await transporter.sendMail({
-      from: `"Service Booking Platform" <${config.SMTP_EMAIL}>`,
+    await deliverEmail({
       to,
       subject,
       text: textContent,
       html: htmlContent,
     });
-    
-    console.log('✅ OTP email sent successfully:', {
-      messageId: info.messageId,
-      to,
-      accepted: info.accepted,
-      rejected: info.rejected,
-    });
+
+    console.log('✅ OTP email sent successfully:', { to });
   } catch (error: any) {
     console.error('❌ Failed to send OTP email:', {
       to,
@@ -205,8 +249,7 @@ export async function sendBookingConfirmationEmail(params: BookingConfirmationPa
     </html>
   `;
 
-  await transporter.sendMail({
-    from: `"Service Booking Platform" <${config.SMTP_EMAIL}>`,
+  await deliverEmail({
     to,
     subject,
     html: htmlContent,
@@ -297,20 +340,14 @@ Service Booking Platform Team
   `;
 
   try {
-    const info = await transporter.sendMail({
-      from: `"Service Booking Platform" <${config.SMTP_EMAIL}>`,
+    await deliverEmail({
       to,
       subject,
       text: textContent,
       html: htmlContent,
     });
-    
-    console.log('✅ Password reset email sent successfully:', {
-      messageId: info.messageId,
-      to,
-      accepted: info.accepted,
-      rejected: info.rejected,
-    });
+
+    console.log('✅ Password reset email sent successfully:', { to });
   } catch (error: any) {
     console.error('❌ Failed to send password reset email:', {
       to,
