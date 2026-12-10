@@ -8,6 +8,8 @@
  */
 
 import "dotenv/config";
+import type { Server as HttpServer } from "http";
+import { pathToFileURL } from "url";
 import WebSocket, { WebSocketServer } from "ws";
 import { GoogleGenAI, Modality } from "@google/genai";
 // @ts-expect-error: 'alawmulaw' has no type declarations
@@ -278,15 +280,31 @@ Start with: "Hello! I can help you book. What service would you like?"`;
 
 const activeConnections = new Map<string, MediaStreamConnection>();
 
+export interface MediaStreamServerOptions {
+  port?: number;
+  server?: HttpServer;
+}
+
 /**
  * Start the Media Stream WebSocket Server
+ * Supports either attaching to an existing HTTP server (single-port deployments)
+ * or listening on its own standalone port.
  */
 export async function startMediaStreamServer(
-  port: number = PORT
+  portOrOptions: number | MediaStreamServerOptions = PORT
 ): Promise<WebSocketServer> {
-  const wss = new WebSocketServer({ port, path: "/api/ivr/media-stream" });
+  const options: MediaStreamServerOptions =
+    typeof portOrOptions === "number" ? { port: portOrOptions } : portOrOptions;
+  const port = options.port ?? PORT;
+  const wss = options.server
+    ? new WebSocketServer({ server: options.server, path: "/api/ivr/media-stream" })
+    : new WebSocketServer({ port, path: "/api/ivr/media-stream" });
 
-  console.log(`[Media Stream Server] Starting on port ${port}`);
+  console.log(
+    options.server
+      ? `[Media Stream Server] Attached to HTTP server at /api/ivr/media-stream`
+      : `[Media Stream Server] Starting on port ${port}`
+  );
 
   wss.on("connection", async (ws, req) => {
     let callSid = "";
@@ -447,7 +465,9 @@ export async function startMediaStreamServer(
   });
 
   console.log(
-    `[Media Stream Server] Ready on ws://localhost:${port}/api/ivr/media-stream`
+    options.server
+      ? `[Media Stream Server] Ready at /api/ivr/media-stream on shared HTTP port`
+      : `[Media Stream Server] Ready on ws://localhost:${port}/api/ivr/media-stream`
   );
   console.log(`[Media Stream Server] Make sure GEMINI_API_KEY is set`);
 
@@ -1074,6 +1094,6 @@ export function getActiveConnection(
 }
 
 // Start server if run directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startMediaStreamServer().catch(console.error);
 }

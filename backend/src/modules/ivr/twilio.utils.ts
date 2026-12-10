@@ -61,7 +61,7 @@ export function generateErrorTwiML(message?: string): string {
  * Generate TwiML for Media Streams (real-time audio streaming with Gemini)
  */
 export function generateMediaStreamTwiML(
-  callSid: string,
+  _callSid: string,
   streamUrl: string
 ): string {
   const escapedUrl = escapeXml(streamUrl);
@@ -78,7 +78,7 @@ export function generateMediaStreamTwiML(
  * Generate TwiML for Gather (speech/DTMF input collection)
  */
 export function generateGatherTwiML(
-  callSid: string,
+  _callSid: string,
   message: string,
   actionUrl: string
 ): string {
@@ -186,7 +186,7 @@ export async function endCall(callSid: string): Promise<boolean> {
  * Get Media Stream WebSocket URL for Twilio
  */
 export function getMediaStreamUrl(
-  baseUrl: string,
+  _baseUrl: string,
   callSid: string,
   from: string
 ): string {

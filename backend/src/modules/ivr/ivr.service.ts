@@ -6,13 +6,13 @@
  */
 
 import { prisma, type PrismaTransaction } from '../../lib/prisma.js';
-import { getHoldExpiry, formatPrice, formatDate } from '../../lib/utils.js';
-import { BadRequestError, NotFoundError } from '../../lib/errors.js';
+import { formatPrice, formatDate } from '../../lib/utils.js';
+import { BadRequestError } from '../../lib/errors.js';
 import { sendBookingConfirmationEmail } from '../../services/email.service.js';
 import { sendBookingConfirmationWhatsApp } from '../../services/whatsapp.service.js';
 import type { ServiceForIVR, SlotForIVR, IVRBookingResult, BookingIntent, ConversationState } from './ivr.types.js';
 import { normalizePhoneNumber } from './twilio.utils.js';
-import { format, parse, startOfDay, addDays, isAfter, isBefore } from 'date-fns';
+import { format, startOfDay, addDays, isBefore } from 'date-fns';
 
 // Store conversation states per call
 const conversationStates = new Map<string, ConversationState>();
@@ -398,7 +398,7 @@ export async function findOrCreateUserByPhone(
  */
 export async function createBookingFromIntent(
   intent: BookingIntent,
-  callSid: string,
+  _callSid: string,
   from: string
 ): Promise<IVRBookingResult> {
   try {

@@ -7,6 +7,8 @@ backend/node_modules/
 .env
 frontend/.env*
 backend/.env*
+!frontend/.env.example
+!backend/.env.example
 
 # Secrets
 frontend/secrets*

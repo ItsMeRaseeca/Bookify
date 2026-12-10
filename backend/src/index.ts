@@ -10,6 +10,7 @@ import app from './app.js';
 import { config } from './config/index.js';
 import { prisma } from './lib/prisma.js';
 import { releaseExpiredHolds } from './modules/booking/booking.service.js';
+import { startMediaStreamServer } from './modules/ivr/media-stream-server.js';
 
 const PORT = config.PORT;
 
@@ -23,11 +24,16 @@ async function start() {
     console.log('✅ Database connected');
 
     // Start the server
-    app.listen(PORT, () => {
+    const httpServer = app.listen(PORT, () => {
       console.log(`✅ Server running on port ${PORT}`);
       console.log(`   Environment: ${config.NODE_ENV}`);
       console.log(`   Health check: http://localhost:${PORT}/health`);
     });
+
+    // Attach IVR Media Stream WebSocket handler on the same HTTP server port
+    if (process.env.GEMINI_API_KEY) {
+      await startMediaStreamServer({ server: httpServer });
+    }
 
     // Setup periodic cleanup of expired holds (every minute)
     setInterval(async () => {

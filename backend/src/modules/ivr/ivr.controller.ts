@@ -20,7 +20,6 @@ import {
   getServicesForIVR,
   getAvailableSlotsForIVR,
   formatSlotsForVoice,
-  findSlotByTime,
   parseDateFromInput,
   createBookingFromIntent,
   extractBookingIntent,
@@ -39,7 +38,7 @@ import type { TwilioWebhookPayload, TwilioGatherPayload } from "./ivr.types.js";
 export async function handleIncomingCall(
   req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): Promise<void> {
   try {
     const payload = req.body as TwilioWebhookPayload;
@@ -123,7 +122,7 @@ export async function handleIncomingCall(
 export async function handleGather(
   req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): Promise<void> {
   try {
     const payload = req.body as TwilioGatherPayload;
@@ -300,7 +299,7 @@ export async function handleGather(
 export async function handleCallStatus(
   req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): Promise<void> {
   try {
     const callSid = req.body.CallSid;
@@ -335,9 +334,9 @@ export async function handleCallStatus(
  * GET /api/ivr/system-prompt
  */
 export async function getSystemPromptHandler(
-  req: Request,
+  _req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): Promise<void> {
   try {
     const systemPrompt = await generateSystemPrompt();

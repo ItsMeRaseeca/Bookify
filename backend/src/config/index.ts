@@ -33,7 +33,12 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
 
   // Frontend
-  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+  FRONTEND_URL: z
+    .string()
+    .url()
+    .default('http://localhost:5173')
+    .transform((url) => url.replace(/\/+$/, '')),
+  ALLOWED_ORIGINS: z.string().optional(),
 });
 
 // Parse and validate environment variables
@@ -58,8 +63,14 @@ export const isProd = config.NODE_ENV === 'production';
 export const isDev = config.NODE_ENV === 'development';
 
 // Allowed origins for CORS (deduplicated)
+const extraOrigins = (config.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 const originSet = new Set([
   config.FRONTEND_URL,
+  ...extraOrigins,
   'http://localhost:5173',
   'http://localhost:8080',
   'http://localhost:3001',
